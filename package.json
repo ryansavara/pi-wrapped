@@ -5,11 +5,18 @@
   "keywords": [
     "pi-package",
     "pi-extension",
+    "pi",
+    "pi-coding-agent",
+    "year-in-review",
     "wrapped",
-    "stats"
+    "usage-stats",
+    "analytics"
   ],
   "type": "module",
   "license": "MIT",
+  "scripts": {
+    "preview": "node scripts/preview.mjs"
+  },
   "pi": {
     "extensions": [
       "./extensions/pi-wrapped.ts"
@@ -20,7 +27,9 @@
   },
   "files": [
     "extensions",
+    "scripts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ]
 }

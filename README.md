@@ -1,127 +1,139 @@
-# pi-wrapped
+# Pi Wrapped
 
-Pi Wrapped — a year-in-review for your Pi usage. It reads the session logs Pi already writes, then reports on the year: most used tool, project, model, command, file, site, skill, subagent, time-of-day habits, tokens, spend, streaks, and assorted curiosities.
+**Pi Wrapped is a year-in-review for the [Pi coding agent](https://pi.dev).** It reads the session logs Pi already writes and turns them into a personal annual report: tools, projects, models, tokens, spend, habits, archetypes, badges, and a shareable 4:5 card.
 
-No network calls. No telemetry. Just your local `~/.pi/agent/sessions` (or wherever `PI_CODING_AGENT_DIR` points).
+A year-in-review report for Pi — built for `pi-coding-agent`, entirely local. No network calls, no telemetry, no account.
+
+## Highlights
+
+- **Year in review** — sessions, prompts, tool calls, tool errors, tokens, cache hit rate, spend, reasoning tokens, active days and streaks.
+- **What you actually did** — top tools, shell commands, projects, files read and edited, languages, lines written, subagent runs, skills, sites fetched and web searches.
+- **Models and cost** — replies, tokens, cost and share per model and provider, plus model-switching frequency.
+- **Work habits** — peak hour, weekday rhythm, night-owl index, busiest day, busiest month, longest streak.
+- **Personality** — a scored archetype (Night Owl, Delegator, Builder, Explorer, Specialist, …) with a headline stat that explains it.
+- **Achievements** — badges for streaks, prompt volume, tool breadth, cache reuse, lines written and more.
+- **Local preview server** — `/wrapped serve` opens a report, share card, JSON and markdown over a localhost URL.
+- **Share card** — a static 1080×1350 page designed for screenshots on Twitter, Reddit or Slack.
+- **Drill-down** — every list in the HTML report expands to show all entries, not just the top five.
 
 ## Install
 
-As a Pi package from this directory:
+Requires [Pi](https://pi.dev) and `git`.
 
 ```bash
-pi install ./
+pi install git:github.com/<owner>/pi-wrapped
+
+# pin a release
+pi install git:github.com/<owner>/pi-wrapped@v0.1.0
 ```
 
-Or load it for a single run:
+## Usage
 
-```bash
-pi -e ./extensions/pi-wrapped.ts
-```
-
-Or copy/symlink `extensions/pi-wrapped.ts` into `~/.pi/agent/extensions/`.
-
-## Use
-
-```
+```text
 /wrapped
 ```
 
-Asks two questions:
+The command asks for a format, then a year (blank = current year, any 4-digit year accepted).
 
-1. **How should I show the results?** Serve in browser, Chat transcript (markdown), or Markdown file.
-2. **Which year?** Blank = current year. Any 4-digit year is accepted.
+Skip the prompts with arguments:
 
-You can skip the prompts by passing arguments:
-
-```
+```text
 /wrapped 2025            # year preset, still asks for format
 /wrapped 2025 serve      # serve locally and open the browser
-/wrapped 2025 md         # year + format preset
-/wrapped serve           # this year, serve
+/wrapped 2025 md         # write pi-wrapped-2025.md
 ```
 
-Command formats: `serve`, `chat` (render markdown in the transcript), `md`.
-
-The `pi_wrapped` tool also accepts `html`, `card`, and `json` for writing those files.
-
-`serve` starts an in-memory HTTP server on `127.0.0.1` (random port; set `PI_WRAPPED_PORT` to pin one), opens the browser, and notifies the URL. Routes: `/` (report), `/card`, `/data.json`, `/report.md`. The report has a **Close server** button (or press Esc) that stops the server, counts down 5 seconds and tries to close the tab (browsers may block this for externally opened tabs); the card auto-fits the window so it never scrolls. The server is localhost-only, updates on the next `/wrapped serve`, and closes when the Pi session shuts down or reloads. In non-interactive runs it writes `pi-wrapped-<year>.html` instead.
-
-File outputs (via the tool or `md` format):
-
-- `pi-wrapped-<year>.md`
-- `pi-wrapped-<year>.html` — full report, expandable drill-down tables for every list (all models, tools, projects, files, patterns, sites, languages, slow tools)
-- `pi-wrapped-<year>.card.html` — single 1080×1350 (4:5) share card for Twitter/Reddit, no scrolling
-- `pi-wrapped-<year>.json` — every computed stat as plain JSON
-
-The HTML is self-contained: system font stacks, no CDN, no external assets, light and dark via `prefers-color-scheme`. It opens with a full-screen gift that floats, then unwraps — lid flies off, ribbons split, spark burst — when you click or press Space/Enter, and the overlay fades out to reveal the report. A small inline script animates the headline numbers once revealed (1.5 s count-up plus staggered section reveals). Under `prefers-reduced-motion: reduce`, the gift skips its idle float and the report skips the count-up and staggered reveals.
-
-The extension also registers a `pi_wrapped` tool, so you can just ask in plain language:
-
-> show me my Pi wrapped for last year as an HTML page
-
-## What gets measured
-
-Everything below is derived from session JSONL entries, plus the arguments recorded on tool calls.
-
-| Report item | Source |
+| Format | Output |
 |---|---|
-| Sessions, subagent sessions | `session` headers; files under `.../tasks/` count as subagent sessions |
-| Prompts, images, prompt size, slash commands, skills | `message` entries with role `user`; skills parsed from `<skill name="...">` blocks and `/skill:` mentions |
-| Assistant replies, model usage, tokens, cost, reasoning tokens, thinking levels | `assistant` messages (`provider`, `model`, `usage`, `thinkingLevel`), plus `usage` entries and compaction/branch summary usage |
-| Tools, tool errors | `toolCall` blocks and `toolResult` entries |
-| Projects | `cwd` from each session header |
-| Shell commands | first token of `bash` / `powershell` tool arguments and `bashExecution` messages |
-| Files read / edited | `path` arguments of `read`, `edit`, `write` |
-| Search patterns | `pattern` arguments of `grep` and `find` |
-| Sites fetched, web searches | `webfetch` URLs and `websearch` queries |
-| Subagents | `subagents:record` custom entries and `subagent` tool calls (counted once per run) |
-| Compactions, branches, model switches | `compaction`, `branch_summary`, `model_change` entries |
-| Night owl index, peak hour, weekday rhythm | timestamps of user prompts, in local time |
-| Streaks, active days, busiest day | distinct local days with at least one prompt |
-| Average session, time with Pi | session start to last entry, capped at 12 h per session |
-| Versus last year | same aggregation for `year - 1` |
-| Archetype | weighted, normalised scores over night/early share, streak, session length, tool breadth, edits per prompt, read/search ratio, project spread, model count, session size; highest score wins, fallback The Generalist |
-| Badges | thresholds for streaks, prompts, tools, languages, subagents, cache hit rate, error rate, lines added |
-| Calendar heatmap, monthly bars | prompt timestamps grouped by local day and month |
-| Languages | file extensions of `read` / `edit` / `write` arguments |
-| Lines written | `oldText` / `newText` pairs from `edit`, and `content` from `write` |
-| Words | whitespace counts in user and assistant text blocks |
-| Average first reply | user prompt timestamp to the first assistant message, capped at 5 min per sample |
-| Time in tools / slowest tools | assistant tool-call timestamp to matching `toolResult.timestamp`, capped at 10 min |
+| `serve` | In-memory localhost server; opens `/` and notifies the URL |
+| `chat` | Markdown report in the conversation |
+| `md` | `pi-wrapped-<year>.md` in the working directory |
 
-Year filtering uses the local year of each session's start timestamp.
+The extension also registers a `pi_wrapped` tool, so you can ask in plain language:
 
-## Caveats
+> show me my Pi wrapped for 2025 as an HTML page
 
-- Costs are whatever the provider reported in `usage.cost`; free models show `$0.00`, and missing prices show nothing.
-- Token totals include cache reads, because that is what `totalTokens` records. The report shows the cache hit rate separately.
-- "Time with Pi" is session wall-clock time capped at 12 h per session, not active typing time.
-- Tool "errors" include blocked and user-cancelled runs, so destructive-command guards inflate the count.
-- "Time in tools" adds per-call wall clock, so parallel tool batches can overlap and inflate it.
-- Lines written counts edited hunks, not net diff lines; it is a rough volume signal.
-- The share card contains aggregate numbers only (no prompts, no code), but it does show project names. Open the HTML report before sharing if you want to check.
-- The chat format is injected as a custom message, so it becomes part of the conversation context. Use `md` or `html` for very large reports.
-- Smoothing: numbers reflect the current session too, so they move while you look at them.
+The tool also accepts `html`, `card`, `json` and `serve`, and writes `pi-wrapped-<year>.{html,card.html,json}` when asked.
+
+### Preview server
+
+`/wrapped serve` starts an HTTP server on `127.0.0.1` (random port; set `PI_WRAPPED_PORT` to pin one) and opens it in your browser.
+
+| Route | Content |
+|---|---|
+| `/` | Interactive HTML report |
+| `/card` | 1080×1350 share card |
+| `/data.json` | All computed stats as JSON |
+| `/report.md` | Markdown report |
+
+The report has a **Close server** button (or press `Esc`). It stops the server, counts down five seconds and tries to close the tab; browsers may block auto-close for externally opened tabs. The card scales to fit the window so it never scrolls. The server is localhost-only and shuts down when the Pi session exits or reloads.
+
+## What it measures
+
+Everything is derived from Pi's local JSONL session files plus the arguments recorded on tool calls.
+
+| Area | Metrics |
+|---|---|
+| Sessions | Main sessions, subagent sessions, prompts, assistant replies, images |
+| Tools | Calls and errors per tool, top tools, bash command mix, slowest tools by wall clock |
+| Files | Most read and edited files, languages, lines added and removed |
+| Projects | Sessions, prompts, tool calls and tokens per working directory |
+| Models | Replies, tokens, cost and share per provider/model, model switches |
+| Tokens | Input, output, cache reads, cache hit rate, reasoning tokens |
+| Timing | Peak hour, weekday rhythm, night-owl share, active days, streaks, busiest day and month |
+| Craft | Words written by you vs Pi, average first-reply latency, time spent in tools |
+| Delegation | Subagent runs and types, skills, compactions, context summarized |
+| Personality | Scored archetype, headline stat, earned badges |
+
+Filtering uses the local year of each session's start timestamp.
+
+## Privacy
+
+- Everything runs on your machine.
+- No network calls, telemetry or accounts.
+- Reports are generated from local files only.
+- The HTML report and share card can include project names, file paths and search patterns. Review before sharing.
+- The preview server binds to `127.0.0.1` only.
+
+## Notes and limitations
+
+- Costs come from provider-reported usage; free models show `$0.00`.
+- Token totals include cache reads, matching Pi's `totalTokens`.
+- Session time is wall-clock time from session start to last entry, capped at 12 hours per session.
+- Tool errors include blocked and canceled calls.
+- Lines written counts edited hunks, not net diff lines.
+- Numbers include the current session and change while you use Pi.
 
 ## Development
 
-Preview without starting Pi (Node 22.6+; Node 23+ strips types by default):
+Node 22.6+ for the standalone renderer (Node 23+ strips TypeScript by default).
 
 ```bash
 node scripts/preview.mjs 2026
 ```
 
-That prints the markdown report and writes `/tmp/pi-wrapped-2026.{md,html,card.html,json}`.
+Writes `/tmp/pi-wrapped-2026.{md,html,card.html,json}` and prints the markdown.
 
-To try it in this repository only, `.pi/extensions/pi-wrapped.ts` re-exports the extension. Run `/reload` in an open Pi session (or restart Pi) and both `/wrapped` and the `pi_wrapped` tool are available here without a global install.
-
-Layout:
-
-```
-extensions/pi-wrapped.ts   extension: session parser, aggregation, renderers, /wrapped command, pi_wrapped tool
-.pi/extensions/pi-wrapped.ts  project-local loader for manual testing
-scripts/preview.mjs        offline renderer for development
-package.json               Pi package manifest
+```text
+extensions/pi-wrapped.ts      extension: parser, stats, command, tool, preview server
+extensions/render-html.ts     report and share-card renderers
+scripts/preview.mjs           offline renderer
+.pi/extensions/pi-wrapped.ts  project-local loader for development
 ```
 
-The parser is deliberately tolerant: unknown entry types are ignored, malformed lines are skipped, and missing fields degrade to `unknown` instead of failing the report.
+To test in this repository only, the project loader exposes `/wrapped` and `pi_wrapped` after `/reload`.
+
+## FAQ
+
+**Does it upload anything?**
+No. There is no network code in the extension.
+
+**Which years can I wrap?**
+Any 4-digit year with session data, via `/wrapped 2025` or the year prompt.
+
+**Why does the server use a random port?**
+To avoid conflicts. Set `PI_WRAPPED_PORT` to pin a port, or use the printed URL.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
