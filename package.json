@@ -1,0 +1,26 @@
+{
+  "name": "pi-wrapped",
+  "version": "0.1.0",
+  "description": "Pi Wrapped — a year-in-review for your Pi usage: tools, projects, models, tokens, habits and other stats derived from your local session logs.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "wrapped",
+    "stats"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "pi": {
+    "extensions": [
+      "./extensions/pi-wrapped.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "files": [
+    "extensions",
+    "README.md",
+    "LICENSE"
+  ]
+}
