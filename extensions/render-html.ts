@@ -395,6 +395,8 @@ export function renderHtml(view: HtmlView): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Cache-Control" content="no-store" />
+<meta http-equiv="Pragma" content="no-cache" />
 <meta name="description" content="${esc(shareMeta(view))}" />
 <title>${esc(title)}</title>
 <style>
@@ -402,6 +404,26 @@ ${PAGE_CSS}
 </style>
 </head>
 <body>
+<div class="intro" id="intro" role="dialog" aria-label="Pi Wrapped introduction">
+  <div class="intro-inner">
+    <div class="gift" aria-hidden="true">
+      <span class="burst"></span>
+      <span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span>
+      <span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span>
+      <div class="gift-box">
+        <span class="ribbon ribbon-v"></span>
+        <span class="ribbon ribbon-h"></span>
+      </div>
+      <div class="gift-lid">
+        <span class="lid-ribbon"></span>
+        <span class="gift-bow"><i class="bow-loop bow-left"></i><i class="bow-loop bow-right"></i><i class="bow-knot"></i></span>
+      </div>
+    </div>
+    <p class="intro-kicker">Pi Wrapped</p>
+    <p class="intro-year">${esc(String(view.year))}</p>
+    <p class="intro-hint">Click or press space to unwrap</p>
+  </div>
+</div>
 <main>
   <header>
     <div class="head-top">
@@ -550,8 +572,10 @@ ${TICK_SCRIPT}
 
 const TICK_SCRIPT = `<script>
 (() => {
+  const root = document.documentElement;
+  const intro = document.getElementById("intro");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const nodes = Array.from(document.querySelectorAll("[data-tick-value]"));
-  if (nodes.length === 0) return;
   const format = (node, value) => {
     const decimals = Number(node.dataset.tickDecimals || 0);
     const prefix = node.dataset.tickPrefix || "";
@@ -562,24 +586,58 @@ const TICK_SCRIPT = `<script>
     });
     node.textContent = prefix + text + suffix;
   };
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const target = (node) => Number(node.dataset.tickValue);
-  if (reduceMotion) {
-    nodes.forEach((node) => format(node, target(node)));
+  let ticked = false;
+  const tick = () => {
+    if (ticked || nodes.length === 0) return;
+    ticked = true;
+    if (reduceMotion) {
+      nodes.forEach((node) => format(node, target(node)));
+      return;
+    }
+    const duration = 1500;
+    const start = performance.now();
+    const ease = (t) => 1 - Math.pow(1 - t, 4);
+    nodes.forEach((node) => format(node, 0));
+    const frame = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = ease(t);
+      for (const node of nodes) format(node, target(node) * eased);
+      if (t < 1) requestAnimationFrame(frame);
+      else nodes.forEach((node) => format(node, target(node)));
+    };
+    requestAnimationFrame(frame);
+  };
+  let unwrapping = false;
+  const reveal = () => {
+    if (unwrapping || root.classList.contains("revealed")) return;
+    unwrapping = true;
+    intro.classList.add("unwrap");
+    const revealDelay = reduceMotion ? 260 : 620;
+    window.setTimeout(() => {
+      root.classList.add("revealed");
+      intro.classList.add("leaving");
+      tick();
+    }, revealDelay);
+    window.setTimeout(() => intro.remove(), revealDelay + 700);
+  };
+
+  if (!intro) {
+    root.classList.add("revealed");
+    tick();
     return;
   }
-  const duration = 1500;
-  const start = performance.now();
-  const ease = (t) => 1 - Math.pow(1 - t, 4);
-  nodes.forEach((node) => format(node, 0));
-  const frame = (now) => {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = ease(t);
-    for (const node of nodes) format(node, target(node) * eased);
-    if (t < 1) requestAnimationFrame(frame);
-    else nodes.forEach((node) => format(node, target(node)));
-  };
-  requestAnimationFrame(frame);
+
+  root.classList.add("intro-ready");
+  intro.addEventListener("click", reveal);
+  intro.addEventListener("touchend", reveal);
+  window.addEventListener("keydown", (event) => {
+    if (root.classList.contains("revealed")) return;
+    if (event.key === " " || event.key === "Spacebar" || event.key === "Enter" || event.code === "Space") {
+      event.preventDefault();
+      reveal();
+    }
+  });
 })();
 </script>`;
 
@@ -655,7 +713,6 @@ const BASE_CSS = `
     color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em;
     overflow-wrap: anywhere;
   }
-  .meta span { display: block; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
   .subhead {
     margin: 0 0 10px; font-family: var(--mono); font-size: 12.5px; font-weight: 500;
     letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
@@ -799,7 +856,119 @@ const PAGE_CSS = `${BASE_CSS}
     color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em;
   }
   footer p { margin: 0; overflow-wrap: anywhere; }
-  footer span { display: block; text-transform: none; letter-spacing: 0; }
+
+  /* Intro overlay: gift unwrap */
+  .intro {
+    display: none; position: fixed; inset: 0; z-index: 50;
+    background: var(--paper); color: var(--ink);
+    align-items: center; justify-content: center; text-align: center;
+    padding: 32px; cursor: pointer;
+  }
+  html.intro-ready .intro { display: flex; }
+  html.intro-ready:not(.revealed) body { overflow: hidden; }
+  html.intro-ready:not(.revealed) main * { animation-play-state: paused !important; }
+  .intro-inner { max-width: 620px; }
+  .gift {
+    position: relative; width: 230px; height: 206px;
+    margin: 0 auto 14px;
+    animation: gift-float 3.2s ease-in-out infinite;
+  }
+  .gift::before {
+    content: ""; position: absolute; left: 24px; right: 24px; bottom: -14px; height: 16px;
+    background: var(--ink); opacity: 0.18; filter: blur(8px); border-radius: 50%;
+  }
+  .gift-box {
+    position: absolute; left: 15px; right: 15px; bottom: 0; height: 132px;
+    background: var(--ink); border-radius: 8px;
+    box-shadow: inset 0 -10px 0 rgba(0, 0, 0, 0.12);
+  }
+  .ribbon { position: absolute; background: var(--accent); }
+  .ribbon-v { left: 50%; top: 0; bottom: 0; width: 34px; transform: translateX(-50%); }
+  .ribbon-h { top: 50%; left: 0; right: 0; height: 34px; transform: translateY(-50%); }
+  .gift-lid {
+    position: absolute; left: 0; right: 0; top: 34px; height: 56px; z-index: 2;
+    background: var(--ink); border-radius: 8px;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+  }
+  .lid-ribbon { position: absolute; left: 50%; top: 0; bottom: 0; width: 34px; background: var(--accent); transform: translateX(-50%); }
+  .gift-bow { position: absolute; left: 50%; top: -56px; width: 104px; height: 62px; transform: translateX(-50%); z-index: 3; }
+  .bow-loop { position: absolute; top: 14px; width: 46px; height: 34px; background: var(--accent); border-radius: 65% 65% 45% 45%; }
+  .bow-left { left: 2px; transform: rotate(-25deg); }
+  .bow-right { right: 2px; transform: rotate(25deg); }
+  .bow-knot { position: absolute; left: 50%; top: 20px; width: 22px; height: 24px; background: var(--accent-strong); border-radius: 4px; transform: translateX(-50%); }
+  .spark {
+    position: absolute; left: 50%; top: 48%; width: 9px; height: 9px;
+    background: var(--accent); border-radius: 2px; opacity: 0;
+  }
+  .burst {
+    position: absolute; left: 50%; top: 58%; width: 120px; height: 120px;
+    margin: -60px 0 0 -60px; border: 2px solid var(--accent); border-radius: 50%;
+    opacity: 0; transform: scale(0.3);
+  }
+  .intro.unwrap .burst { animation: burst 0.85s ease-out 0.12s forwards; }
+  @keyframes burst { 0% { opacity: 0.55; transform: scale(0.3); } 100% { opacity: 0; transform: scale(2.1); } }
+  .spark:nth-child(2) { --tx: -120px; --ty: -90px; }
+  .spark:nth-child(3) { --tx: 110px; --ty: -100px; }
+  .spark:nth-child(4) { --tx: -150px; --ty: 10px; }
+  .spark:nth-child(5) { --tx: 150px; --ty: 0px; }
+  .spark:nth-child(6) { --tx: -90px; --ty: 70px; }
+  .spark:nth-child(7) { --tx: 100px; --ty: 80px; }
+  .spark:nth-child(8) { --tx: -40px; --ty: -140px; }
+  .spark:nth-child(9) { --tx: 40px; --ty: -145px; }
+  .intro-kicker {
+    margin: 0 0 14px; font-family: var(--mono); font-size: 12px;
+    letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted);
+    animation: intro-fade 0.8s ease-out 0.25s both;
+  }
+  .intro-year {
+    margin: 0; font-family: var(--serif); font-weight: 400;
+    font-size: clamp(64px, 11vw, 132px); line-height: 0.9; letter-spacing: -0.04em;
+    animation: intro-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both;
+  }
+  .intro-hint {
+    margin: 26px 0 0; font-family: var(--mono); font-size: 11.5px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+    animation: intro-hint 2.2s ease-in-out 1.2s infinite;
+  }
+  .intro.unwrap .gift { animation: gift-shake 0.45s ease-in-out both; }
+  .intro.unwrap .gift-lid { animation: lid-fly 0.85s cubic-bezier(0.2, 0.7, 0.25, 1) 0.08s forwards; }
+  .intro.unwrap .gift-bow { animation: bow-fly 0.85s cubic-bezier(0.2, 0.7, 0.25, 1) 0.05s forwards; }
+  .intro.unwrap .ribbon-v { animation: ribbon-left 0.7s cubic-bezier(0.2, 0.7, 0.25, 1) 0.12s forwards; }
+  .intro.unwrap .ribbon-h { animation: ribbon-right 0.7s cubic-bezier(0.2, 0.7, 0.25, 1) 0.12s forwards; }
+  .intro.unwrap .gift-box { animation: box-open 0.9s cubic-bezier(0.2, 0.7, 0.25, 1) 0.15s forwards; }
+  .intro.unwrap .spark { animation: spark-out 0.9s ease-out forwards; }
+  .intro.unwrap .spark:nth-child(3) { animation-delay: 0.22s; }
+  .intro.unwrap .spark:nth-child(4) { animation-delay: 0.3s; }
+  .intro.unwrap .spark:nth-child(5) { animation-delay: 0.18s; }
+  .intro.unwrap .spark:nth-child(6) { animation-delay: 0.34s; }
+  .intro.unwrap .spark:nth-child(7) { animation-delay: 0.26s; }
+  .intro.unwrap .spark:nth-child(8) { animation-delay: 0.38s; }
+  .intro.unwrap .spark:nth-child(9) { animation-delay: 0.2s; }
+  .intro.leaving { animation: intro-out 0.55s ease-in forwards; pointer-events: none; }
+  .intro.leaving .intro-inner { animation: intro-content-out 0.28s ease-in forwards; }
+  @keyframes gift-float { 0%, 100% { transform: translateY(0) rotate(-0.4deg); } 50% { transform: translateY(-8px) rotate(0.4deg); } }
+  @keyframes gift-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px) rotate(-1deg); }
+    40% { transform: translateX(6px) rotate(1deg); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  @keyframes lid-fly { 0% { transform: none; opacity: 1; } 100% { transform: translateY(-150px) rotate(-18deg); opacity: 0; } }
+  @keyframes bow-fly { 0% { transform: translateX(-50%); opacity: 1; } 100% { transform: translate(-50%, -190px) rotate(24deg); opacity: 0; } }
+  @keyframes ribbon-left { 0% { transform: translateX(-50%); opacity: 1; } 100% { transform: translateX(-190px) rotate(-14deg); opacity: 0; } }
+  @keyframes ribbon-right { 0% { transform: translateY(-50%); opacity: 1; } 100% { transform: translate(200px, -50%) rotate(12deg); opacity: 0; } }
+  @keyframes box-open { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1.02); opacity: 0; } }
+  @keyframes spark-out {
+    0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1) rotate(45deg); }
+  }
+  @keyframes intro-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  @keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes intro-hint { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+  @keyframes intro-out { to { opacity: 0; } }
+  @keyframes intro-content-out { to { opacity: 0; transform: translateY(-8px); } }
 
   @keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes grow { from { width: 0; } }
@@ -824,7 +993,8 @@ const PAGE_CSS = `${BASE_CSS}
     .month-bar { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 40ms + 320ms) both; }
   }
   @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; transition: none !important; }
+    .intro:not(.unwrap) .gift { animation: none !important; }
+    .intro:not(.unwrap) .intro-hint { animation: none !important; opacity: 0.6; }
   }
   @media print {
     * { animation: none !important; transition: none !important; }

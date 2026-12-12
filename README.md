@@ -50,7 +50,7 @@ Files are written to the current working directory:
 - `pi-wrapped-<year>.card.html` — single 1080×1350 (4:5) share card for Twitter/Reddit, no scrolling
 - `pi-wrapped-<year>.json` — every computed stat as plain JSON
 
-The HTML is self-contained: system font stacks, no CDN, no external assets, light and dark via `prefers-color-scheme`. A small inline script animates the headline numbers on load (1.5 s count-up plus staggered reveals) and is skipped under `prefers-reduced-motion: reduce`.
+The HTML is self-contained: system font stacks, no CDN, no external assets, light and dark via `prefers-color-scheme`. It opens with a full-screen gift that floats, then unwraps — lid flies off, ribbons split, spark burst — when you click or press Space/Enter, and the overlay fades out to reveal the report. A small inline script animates the headline numbers once revealed (1.5 s count-up plus staggered section reveals). Under `prefers-reduced-motion: reduce`, the gift skips its idle float and the report skips the count-up and staggered reveals.
 
 The extension also registers a `pi_wrapped` tool, so you can just ask in plain language:
 
