@@ -404,6 +404,7 @@ ${PAGE_CSS}
 </style>
 </head>
 <body>
+<button class="server-close" id="close-server" type="button" hidden>Close server</button>
 <div class="intro" id="intro" role="dialog" aria-label="Pi Wrapped introduction">
   <div class="intro-inner">
     <div class="gift" aria-hidden="true">
@@ -482,7 +483,7 @@ export function renderShareCard(view: HtmlView): string {
 ${CARD_CSS}
 </style>
 </head>
-<body>
+<body class="card-page">
 <main class="card">
   <header class="card-head">
     <div class="head-top">
@@ -552,9 +553,13 @@ ${CARD_CSS}
   ${
 		view.badges.length > 0
 			? `<section class="card-badges">
+    <span class="badges-label">Badges</span>
     ${view.badges
 			.slice(0, 6)
-			.map((badge) => `<span class="chip">${esc(badge.name)}</span>`)
+			.map(
+				(badge) =>
+					`<span class="chip" title="${esc(`${badge.name} — ${badge.detail}`)}">${esc(badge.name)}</span>`,
+			)
 			.join("")}
   </section>`
 			: ""
@@ -587,6 +592,68 @@ const TICK_SCRIPT = `<script>
     node.textContent = prefix + text + suffix;
   };
   const target = (node) => Number(node.dataset.tickValue);
+
+  if (document.body.classList.contains("card-page")) {
+    const card = document.querySelector(".card");
+    if (card) {
+      const fitCard = () => {
+        const scale = Math.min(1, (window.innerWidth - 16) / 1080, (window.innerHeight - 16) / 1350);
+        document.body.style.zoom = String(scale);
+      };
+      fitCard();
+      window.addEventListener("resize", fitCard);
+    }
+  }
+
+  const closeButton = document.getElementById("close-server");
+  if (closeButton && location.protocol.startsWith("http")) {
+    closeButton.hidden = false;
+    let stopping = false;
+    const stopServer = async () => {
+      if (stopping) return;
+      stopping = true;
+      closeButton.disabled = true;
+      closeButton.textContent = "Stopping…";
+      try {
+        await fetch("/shutdown", { method: "POST" });
+      } catch {
+        // Server may already be gone.
+      }
+      closeButton.remove();
+      const note = document.createElement("div");
+      note.className = "server-stopped";
+      const title = document.createElement("strong");
+      title.textContent = "Server stopped.";
+      const countdown = document.createElement("div");
+      countdown.className = "server-countdown";
+      countdown.textContent = "5";
+      const hint = document.createElement("span");
+      hint.textContent = "Closing this tab…";
+      note.append(title, countdown, hint);
+      document.body.appendChild(note);
+
+      let remaining = 5;
+      const timer = window.setInterval(() => {
+        remaining -= 1;
+        countdown.textContent = String(Math.max(0, remaining));
+        if (remaining > 0) return;
+        window.clearInterval(timer);
+        try {
+          window.open("", "_self");
+        } catch {
+          // Ignore; close below is best-effort.
+        }
+        window.close();
+        window.setTimeout(() => {
+          hint.textContent = "Auto-close was blocked. Close the tab manually.";
+        }, 300);
+      }, 1000);
+    };
+    closeButton.addEventListener("click", stopServer);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !document.getElementById("intro")) stopServer();
+    });
+  }
   let ticked = false;
   const tick = () => {
     if (ticked || nodes.length === 0) return;
@@ -797,6 +864,23 @@ const BASE_CSS = `
   .month-bar { width: 100%; max-width: 34px; background: var(--ink); opacity: 0.24; }
   .month:last-child .month-bar, .month:nth-last-child(2) .month-bar { background: var(--accent); opacity: 0.85; }
   .month-label { height: 18px; line-height: 18px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .server-close {
+    position: fixed; right: 18px; bottom: 18px; z-index: 60;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--muted); background: var(--paper); border: 1px solid var(--rule);
+    padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  }
+  .server-close:hover { color: var(--ink); border-color: var(--ink); }
+  .server-stopped {
+    position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; padding: 24px;
+    background: var(--paper); color: var(--ink); text-align: center;
+  }
+  .server-stopped strong { font-family: var(--serif); font-weight: 400; font-size: 34px; }
+  .server-stopped span { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .server-countdown { font-family: var(--mono); font-size: 36px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+  @media print { .server-close { display: none; } }
 `;
 
 const PAGE_CSS = `${BASE_CSS}
@@ -1026,44 +1110,45 @@ const PAGE_CSS = `${BASE_CSS}
 const CARD_CSS = `${BASE_CSS}
   body { margin: 0; padding: 0; background: var(--paper); }
   .card {
-    width: 1080px; height: 1350px; margin: 0 auto; padding: 48px 60px 36px;
+    width: 1080px; height: 1350px; margin: 0 auto; padding: 40px 56px 30px;
     display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
   }
   .card * { animation: none !important; }
   .card .head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
   .card-head .kicker { margin-bottom: 0; }
   .year-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; margin-top: 4px; }
-  .card .year { font-size: 150px; line-height: 0.8; }
+  .card .year { font-size: 136px; line-height: 0.8; }
   .head-tokens { text-align: right; padding-bottom: 4px; }
-  .head-tokens-value { display: block; font-family: var(--mono); font-size: 84px; line-height: 1; letter-spacing: -0.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .head-tokens-value { display: block; font-family: var(--mono); font-size: 76px; line-height: 1; letter-spacing: -0.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
   .head-tokens-label { display: block; margin-top: 10px; font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
   .head-tokens-note { display: block; margin-top: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--faint); }
   .card .archetype-block { margin: 6px 0 0; }
   .card .archetype { font-size: 18px; }
-  .card .archetype-name { font-size: 31px; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-  .card .archetype-tagline { margin-top: 8px; }
-  .card .standfirst { margin-top: 10px; max-width: 62ch; font-size: 20px; }
-  .card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 12px; background: var(--rule-soft); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  .card-stat { background: var(--paper); padding: 12px 16px 14px 0; }
+  .card .archetype-name { font-size: 29px; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+  .card .archetype-tagline { margin-top: 7px; }
+  .card .standfirst { margin-top: 8px; max-width: 62ch; font-size: 19px; }
+  .card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 10px; background: var(--rule-soft); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .card-stat { background: var(--paper); padding: 10px 16px 12px 0; }
   .card-stat + .card-stat { padding-left: 16px; }
-  .card-stats .tally-value { font-size: 34px; }
-  .card-lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 10px; }
-  .card-lists .rank li { grid-template-columns: 1.5rem minmax(0, 1fr) 3.2rem; padding: 6px 0; }
+  .card-stats .tally-value { font-size: 33px; }
+  .card-lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 8px; }
+  .card-lists .rank li { grid-template-columns: 1.5rem minmax(0, 1fr) 3.2rem; padding: 5px 0; }
   .card-lists .rank-track { display: none; }
-  .card-lists .rank-name { font-size: 15px; }
-  .card-facts { margin-top: 14px; }
+  .card-lists .rank-name { font-size: 14.5px; }
+  .card-facts { margin-top: 12px; }
   .card-facts .facts { margin: 0; }
-  .card-facts .facts dd { font-size: 24px; }
-  .card-craft { margin-top: 14px; }
+  .card-facts .facts dd { font-size: 23px; }
+  .card-craft { margin-top: 12px; }
   .card-craft .facts { margin: 0; }
-  .card-craft .facts dd { font-size: 24px; }
-  .card-months { margin-top: 12px; }
-  .card-months .months { height: 46px; padding-top: 4px; gap: 6px; }
+  .card-craft .facts dd { font-size: 23px; }
+  .card-months { margin-top: 10px; }
+  .card-months .months { height: 42px; padding-top: 4px; gap: 6px; }
   .card-months .month-label { font-size: 9px; height: 14px; line-height: 14px; }
-  .card-cal { margin-top: 0; padding-top: 10px; }
+  .card-cal { margin-top: 0; padding-top: 8px; }
   .heatmap.compact { grid-template-rows: repeat(7, 13px); grid-auto-columns: 13px; gap: 3px; overflow: hidden; }
   .heatmap.compact .cal-cell { width: 13px; height: 13px; }
-  .card-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .badges-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
   .chip { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid var(--rule); padding: 5px 9px; color: var(--muted); }
-  .card-foot { display: flex; justify-content: space-between; gap: 20px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+  .card-foot { display: flex; justify-content: space-between; gap: 20px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
 `;

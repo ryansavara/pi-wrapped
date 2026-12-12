@@ -28,22 +28,25 @@ Or copy/symlink `extensions/pi-wrapped.ts` into `~/.pi/agent/extensions/`.
 
 Asks two questions:
 
-1. **How should I show the results?** Chat transcript (markdown), Markdown file, HTML artifact, Share card, or JSON data.
+1. **How should I show the results?** Serve in browser, Chat transcript (markdown), or Markdown file.
 2. **Which year?** Blank = current year. Any 4-digit year is accepted.
 
 You can skip the prompts by passing arguments:
 
 ```
 /wrapped 2025            # year preset, still asks for format
-/wrapped 2025 html       # year + format preset
-/wrapped html            # this year, HTML
-/wrapped 2026 card       # 1080x1350 share card
-/wrapped 2026 json       # raw data
+/wrapped 2025 serve      # serve locally and open the browser
+/wrapped 2025 md         # year + format preset
+/wrapped serve           # this year, serve
 ```
 
-Formats: `chat` (render markdown in the transcript), `md`, `html`, `card`, `json`.
+Command formats: `serve`, `chat` (render markdown in the transcript), `md`.
 
-Files are written to the current working directory:
+The `pi_wrapped` tool also accepts `html`, `card`, and `json` for writing those files.
+
+`serve` starts an in-memory HTTP server on `127.0.0.1` (random port; set `PI_WRAPPED_PORT` to pin one), opens the browser, and notifies the URL. Routes: `/` (report), `/card`, `/data.json`, `/report.md`. The report has a **Close server** button (or press Esc) that stops the server, counts down 5 seconds and tries to close the tab (browsers may block this for externally opened tabs); the card auto-fits the window so it never scrolls. The server is localhost-only, updates on the next `/wrapped serve`, and closes when the Pi session shuts down or reloads. In non-interactive runs it writes `pi-wrapped-<year>.html` instead.
+
+File outputs (via the tool or `md` format):
 
 - `pi-wrapped-<year>.md`
 - `pi-wrapped-<year>.html` — full report, expandable drill-down tables for every list (all models, tools, projects, files, patterns, sites, languages, slow tools)
@@ -110,12 +113,13 @@ node scripts/preview.mjs 2026
 
 That prints the markdown report and writes `/tmp/pi-wrapped-2026.{md,html,card.html,json}`.
 
-That prints the markdown report and writes `/tmp/pi-wrapped-2026.{md,html}`.
+To try it in this repository only, `.pi/extensions/pi-wrapped.ts` re-exports the extension. Run `/reload` in an open Pi session (or restart Pi) and both `/wrapped` and the `pi_wrapped` tool are available here without a global install.
 
 Layout:
 
 ```
 extensions/pi-wrapped.ts   extension: session parser, aggregation, renderers, /wrapped command, pi_wrapped tool
+.pi/extensions/pi-wrapped.ts  project-local loader for manual testing
 scripts/preview.mjs        offline renderer for development
 package.json               Pi package manifest
 ```

@@ -7,11 +7,14 @@
  * Usage:
  *   /wrapped             pick format + year interactively
  *   /wrapped 2025        year preset, still asks for format
- *   /wrapped 2025 html   year + format preset (chat | md | html)
+ *   /wrapped 2025 serve  year + format preset (chat | serve | md)
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
@@ -1220,20 +1223,20 @@ function buildBadges(input: {
 	const add = (name: string, earned: boolean, detail: string): void => {
 		if (earned) badges.push({ name, detail });
 	};
-	add("Night Owl", input.nightShare >= 0.15, `${pct(input.nightShare * 100, 100)} after 10pm`);
-	add("Early Bird", input.morningShare >= 0.2, `${pct(input.morningShare * 100, 100)} before 10am`);
-	add("Marathoner", input.avgSessionMs >= 45 * 60 * 1000, `${fmtDuration(input.avgSessionMs)} average session`);
-	add("Streak 7", input.longestStreak >= 7, `${input.longestStreak}-day streak`);
-	add("Streak 30", input.longestStreak >= 30, `${input.longestStreak}-day streak`);
-	add("Century", input.prompts >= 100, `${fmtInt(input.prompts)} prompts`);
-	add("Kilo", input.prompts >= 1000, `${fmtInt(input.prompts)} prompts`);
-	add("Tool Master", input.toolsUsed >= 8, `${input.toolsUsed} tools`);
+	add("After Dark", input.nightShare >= 0.15, `${pct(input.nightShare * 100, 100)} after 10pm`);
+	add("Early Riser", input.morningShare >= 0.2, `${pct(input.morningShare * 100, 100)} before 10am`);
+	add("Long Hauler", input.avgSessionMs >= 45 * 60 * 1000, `${fmtDuration(input.avgSessionMs)} average session`);
+	add("Week Streak", input.longestStreak >= 7, `${input.longestStreak}-day streak`);
+	add("Month Streak", input.longestStreak >= 30, `${input.longestStreak}-day streak`);
+	add("Century Club", input.prompts >= 100, `${fmtInt(input.prompts)} prompts`);
+	add("Kilo Club", input.prompts >= 1000, `${fmtInt(input.prompts)} prompts`);
+	add("Toolbelt", input.toolsUsed >= 8, `${input.toolsUsed} tools`);
 	add("Polyglot", input.languages >= 3, `${input.languages} languages`);
-	add("Delegator", input.subagentLaunches >= 10, `${fmtInt(input.subagentLaunches)} subagent runs`);
+	add("Many Hands", input.subagentLaunches >= 10, `${fmtInt(input.subagentLaunches)} subagent runs`);
 	add("Compactor", input.compactionCount >= 1, `${fmtInt(input.compactionCount)} compactions`);
 	add("Cache Whisperer", input.cacheHitRate >= 0.8, `${pct(input.cacheHitRate * 100, 100)} cache hit rate`);
 	add("Surgeon", input.errorRate > 0 && input.errorRate <= 0.05, `${pct(input.errorRate * 100, 100)} tool errors`);
-	add("Model Hopper", input.modelsUsed >= 5, `${input.modelsUsed} models`);
+	add("Model Switcher", input.modelsUsed >= 5, `${input.modelsUsed} models`);
 	add("Skill Collector", input.skillsUsed >= 3, `${input.skillsUsed} skills`);
 	add("Line Cook", input.linesAdded >= 10000, `${fmtCompact(input.linesAdded)} lines added`);
 	add("Deep Diver", input.biggestSessionPrompts >= 30, `${fmtInt(input.biggestSessionPrompts)} prompts in one session`);
@@ -2358,14 +2361,12 @@ export function renderCard(r: Report): string {
 // Command
 // ---------------------------------------------------------------------------
 
-type OutputFormat = "chat" | "md" | "html" | "card" | "json";
+type OutputFormat = "chat" | "md" | "html" | "card" | "json" | "serve";
 
 const FORMAT_LABELS: Array<{ label: string; value: OutputFormat }> = [
+	{ label: "Serve in browser (local URL)", value: "serve" },
 	{ label: "Chat transcript (markdown)", value: "chat" },
 	{ label: "Markdown file", value: "md" },
-	{ label: "HTML artifact", value: "html" },
-	{ label: "Share card (1080×1350)", value: "card" },
-	{ label: "JSON data", value: "json" },
 ];
 function parseYear(value: string): number | null {
 	const trimmed = value.trim();
@@ -2387,9 +2388,7 @@ function parseArgs(args: string): { year: number | null; format: OutputFormat | 
 			continue;
 		}
 		if (clean === "chat" || clean === "markdown" || clean === "md") format = clean === "chat" ? "chat" : "md";
-		else if (clean === "html" || clean === "artifact") format = "html";
-		else if (clean === "card" || clean === "share") format = "card";
-		else if (clean === "json" || clean === "data") format = "json";
+		else if (clean === "serve" || clean === "open" || clean === "browser") format = "serve";
 	}
 	return { year, format };
 }
@@ -2448,6 +2447,94 @@ function commandNames(pi: ExtensionAPI): Set<string> {
 	}
 }
 
+interface ServedArtifacts {
+	report: string;
+	card: string;
+	markdown: string;
+	json: string;
+}
+
+let servedArtifacts: ServedArtifacts | null = null;
+let artifactServer: Server | null = null;
+let artifactServerUrl = "";
+
+function closeArtifactServer(): void {
+	if (artifactServer) {
+		artifactServer.close();
+		artifactServer = null;
+		artifactServerUrl = "";
+		servedArtifacts = null;
+	}
+}
+
+async function serveArtifacts(artifacts: ServedArtifacts): Promise<string> {
+	servedArtifacts = artifacts;
+	if (artifactServer && artifactServerUrl) return artifactServerUrl;
+
+	return await new Promise<string>((resolve, reject) => {
+		const server = createServer((request, response) => {
+			const data = servedArtifacts;
+			if (!data) {
+				response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+				response.end("Nothing wrapped yet.");
+				return;
+			}
+			const path = (request.url ?? "/").split("?")[0];
+			const send = (body: string, type: string): void => {
+				response.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+				response.end(body);
+			};
+			switch (path) {
+				case "/":
+				case "/report":
+				case "/report.html":
+					send(data.report, "text/html; charset=utf-8");
+					break;
+				case "/card":
+				case "/card.html":
+					send(data.card, "text/html; charset=utf-8");
+					break;
+				case "/data.json":
+					send(data.json, "application/json; charset=utf-8");
+					break;
+				case "/report.md":
+					send(data.markdown, "text/markdown; charset=utf-8");
+					break;
+				case "/favicon.ico":
+					response.writeHead(204);
+					response.end();
+					break;
+				case "/shutdown":
+					response.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+					response.end("stopped");
+					setTimeout(() => closeArtifactServer(), 50);
+					break;
+				default:
+					response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+					response.end("Not found");
+			}
+		});
+		server.on("error", reject);
+		// PI_WRAPPED_PORT can pin the port; 0 picks a free one.
+		const port = Number(process.env.PI_WRAPPED_PORT ?? 0);
+		server.listen(Number.isFinite(port) ? port : 0, "127.0.0.1", () => {
+			const address = server.address() as AddressInfo;
+			artifactServer = server;
+			artifactServerUrl = `http://127.0.0.1:${address.port}`;
+			resolve(artifactServerUrl);
+		});
+	});
+}
+
+function buildArtifacts(report: Report): ServedArtifacts {
+	return {
+		report: renderHtml(report),
+		card: renderCard(report),
+		markdown: renderMarkdown(report),
+		json: toJsonReport(report),
+	};
+}
+
 const wrappedParameters = {
 	type: "object",
 	properties: {
@@ -2457,9 +2544,9 @@ const wrappedParameters = {
 		},
 		format: {
 			type: "string",
-			enum: ["chat", "md", "html", "card", "json"],
+			enum: ["chat", "md", "html", "card", "json", "serve"],
 			description:
-				"chat returns the report as markdown in the tool result. md, html, card and json write pi-wrapped-<year>.<ext> into the working directory instead.",
+				"chat returns the report as markdown in the tool result. md, html, card and json write pi-wrapped-<year>.<ext> into the working directory. serve starts a local server and returns its URL.",
 		},
 	},
 	additionalProperties: false,
@@ -2492,6 +2579,26 @@ export default function piWrapped(pi: ExtensionAPI) {
 				};
 			}
 
+			if (format === "serve") {
+				if (!ctx.hasUI) {
+					const path = writeReportFile(ctx.cwd, `pi-wrapped-${year}.html`, renderHtml(report));
+					return {
+						content: [{ type: "text" as const, text: `Wrote ${prettyPath(path)}` }],
+						details: { year, format, sessions: report.totals.sessions, path },
+					};
+				}
+				const url = await serveArtifacts(buildArtifacts(report));
+				return {
+					content: [
+						{
+							type: "text" as const,
+							text: `Serving Pi Wrapped ${year} at ${url}\nCard: ${url}/card\nJSON: ${url}/data.json\n\n${summaryMarkdown(report)}`,
+						},
+					],
+					details: { year, format, sessions: report.totals.sessions, url },
+				};
+			}
+
 			const artifact =
 				format === "html"
 					? { name: `pi-wrapped-${year}.html`, content: renderHtml(report) }
@@ -2513,11 +2620,15 @@ export default function piWrapped(pi: ExtensionAPI) {
 		},
 	});
 
+	pi.on("session_shutdown", () => {
+		closeArtifactServer();
+	});
+
 	pi.registerCommand("wrapped", {
 		description: "Pi Wrapped: your year in tools, projects, models and tokens",
 		getArgumentCompletions: (prefix: string) => {
 			const current = new Date().getFullYear();
-			const values = [String(current), String(current - 1), "chat", "md", "html", "card", "json"].filter(
+			const values = [String(current), String(current - 1), "chat", "serve", "md"].filter(
 				(value) => value.startsWith(prefix),
 			);
 			return values.length > 0 ? values.map((value) => ({ value, label: value })) : null;
@@ -2551,6 +2662,29 @@ export default function piWrapped(pi: ExtensionAPI) {
 				return;
 			}
 
+			if (format === "serve") {
+				if (!ctx.hasUI) {
+					const path = writeReportFile(ctx.cwd, `pi-wrapped-${year}.html`, renderHtml(report));
+					console.log(path);
+					return;
+				}
+				try {
+					const url = await serveArtifacts(buildArtifacts(report));
+					if (ctx.hasUI) {
+						ctx.ui.notify(`Pi Wrapped at ${url}  ·  card ${url}/card`, "info");
+						openArtifact(pi, url);
+					} else {
+						console.log(`${url}\n${url}/card`);
+					}
+				} catch (error) {
+					ctx.ui.notify(
+						`Could not start server: ${error instanceof Error ? error.message : String(error)}`,
+						"error",
+					);
+				}
+				return;
+			}
+
 			if (format === "md") {
 				const path = writeReportFile(ctx.cwd, `pi-wrapped-${year}.md`, markdown);
 				if (ctx.hasUI) {
@@ -2558,24 +2692,6 @@ export default function piWrapped(pi: ExtensionAPI) {
 				} else {
 					console.log(path);
 				}
-				return;
-			}
-
-			const artifact =
-				format === "html"
-					? { name: `pi-wrapped-${year}.html`, content: renderHtml(report) }
-					: format === "card"
-						? { name: `pi-wrapped-${year}.card.html`, content: renderCard(report) }
-						: { name: `pi-wrapped-${year}.json`, content: toJsonReport(report) };
-			const path = writeReportFile(ctx.cwd, artifact.name, artifact.content);
-			if (ctx.hasUI) {
-				ctx.ui.notify(`Wrote ${prettyPath(path)}`, "info");
-				if (format === "html" || format === "card") {
-					const shouldOpen = await ctx.ui.confirm("Open Pi Wrapped?", prettyPath(path));
-					if (shouldOpen) openArtifact(pi, path);
-				}
-			} else {
-				console.log(path);
 			}
 		},
 	});
