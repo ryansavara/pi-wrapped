@@ -1,10 +1,3 @@
-/**
- * HTML artifact + share card renderers for Pi Wrapped.
- *
- * Pure templating: the extension prepares HtmlView data with preformatted
- * strings and raw bar values, this module turns it into self-contained pages.
- */
-
 export interface HtmlTick {
 	value: number;
 	decimals: number;
@@ -461,7 +454,6 @@ ${TICK_SCRIPT}
 </html>`;
 }
 
-/** Single-image share card: 1080x1350 (4:5), no scrolling. */
 export function renderShareCard(view: HtmlView): string {
 	const tools = view.rankRows[0]?.groups[0];
 	const projects = view.rankRows[0]?.groups[1];
@@ -616,9 +608,7 @@ const TICK_SCRIPT = `<script>
       closeButton.textContent = "Stopping…";
       try {
         await fetch("/shutdown", { method: "POST" });
-      } catch {
-        // Server may already be gone.
-      }
+      } catch {}
       closeButton.remove();
       const note = document.createElement("div");
       note.className = "server-stopped";
@@ -640,9 +630,7 @@ const TICK_SCRIPT = `<script>
         window.clearInterval(timer);
         try {
           window.open("", "_self");
-        } catch {
-          // Ignore; close below is best-effort.
-        }
+        } catch {}
         window.close();
         window.setTimeout(() => {
           hint.textContent = "Auto-close was blocked. Close the tab manually.";
@@ -941,7 +929,6 @@ const PAGE_CSS = `${BASE_CSS}
   }
   footer p { margin: 0; overflow-wrap: anywhere; }
 
-  /* Intro overlay: gift unwrap */
   .intro {
     display: none; position: fixed; inset: 0; z-index: 50;
     background: var(--paper); color: var(--ink);

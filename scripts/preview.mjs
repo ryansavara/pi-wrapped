@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Preview Pi Wrapped without starting Pi.
- *
- *   node scripts/preview.mjs [year]
- *
- * Writes /tmp/pi-wrapped-<year>.{md,html,card.html,json}.
- */
 import { writeFileSync } from "node:fs";
 import { buildReport, renderCard, renderHtml, renderMarkdown, scanSessions, toJsonReport } from "../extensions/pi-wrapped.ts";
 

@@ -1,15 +1,3 @@
-/**
- * pi-wrapped — Pi Wrapped — a year-in-review for your Pi usage.
- *
- * Scans the JSONL session logs Pi writes during normal use and reports on
- * tools, projects, models, tokens, habits and other things you did that year.
- *
- * Usage:
- *   /wrapped             pick format + year interactively
- *   /wrapped 2025        year preset, still asks for format
- *   /wrapped 2025 serve  year + format preset (chat | serve | md)
- */
-
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { createServer } from "node:http";
@@ -21,10 +9,6 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import type { TSchema } from "typebox";
 import { renderHtml as renderHtmlArtifact, renderShareCard } from "./render-html.ts";
 import type { HtmlCompare, HtmlFact, HtmlRankItem, HtmlRankRow, HtmlStat, HtmlTick, HtmlView } from "./render-html.ts";
-
-// ---------------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------------
 
 type Counter = Map<string, number>;
 
@@ -124,7 +108,6 @@ function shortDay(key: string): string {
 	});
 }
 
-/** Keep home directories readable and paths short-ish. */
 function prettyPath(input: string): string {
 	const home = homedir();
 	let value = input;
@@ -184,10 +167,6 @@ function contentStats(content: unknown): { text: string; images: number } {
 	}
 	return { text, images };
 }
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 export interface UsageTotals {
 	input: number;
@@ -365,10 +344,6 @@ export interface Report {
 	nightPrompts: number;
 	previous: { sessions: number; prompts: number; tokens: number; cost: number } | null;
 }
-
-// ---------------------------------------------------------------------------
-// Session discovery + parsing
-// ---------------------------------------------------------------------------
 
 function candidateSessionDirs(): string[] {
 	const dirs: string[] = [];
@@ -549,7 +524,8 @@ function languageOf(path: string): string | null {
 	return LANGUAGE_BY_EXTENSION[base.slice(dot + 1)] ?? null;
 }
 
-export function parseSessionFile(path: string): SessionStats | null {	let raw: string;
+export function parseSessionFile(path: string): SessionStats | null {
+	let raw: string;
 	try {
 		raw = readFileSync(path, "utf8");
 	} catch {
@@ -746,9 +722,7 @@ export function parseSessionFile(path: string): SessionStats | null {	let raw: s
 							const url = argString(args, "url") ?? "";
 							try {
 								if (url) bump(stats.fetchHosts, new URL(url).hostname.replace(/^www\./, ""));
-							} catch {
-								// ignore malformed urls
-							}
+							} catch {}
 						} else if (block.name === "websearch") {
 							const query = argString(args, "query");
 							if (query) bump(stats.webQueries, query.slice(0, 80));
@@ -842,10 +816,6 @@ export function scanSessions(): ScanResult {
 	}
 	return { sessions, dirs, files: unique.length };
 }
-
-// ---------------------------------------------------------------------------
-// Aggregation
-// ---------------------------------------------------------------------------
 
 function aggregate(sessions: SessionStats[]): {
 	totals: Totals;
@@ -1516,10 +1486,6 @@ export function buildReport(
 	};
 }
 
-// ---------------------------------------------------------------------------
-// Report -> shared text bits
-// ---------------------------------------------------------------------------
-
 interface Award {
 	emoji: string;
 	label: string;
@@ -1677,7 +1643,6 @@ function shorten(value: string, max: number): string {
 	return pretty.length <= max ? pretty : `…${pretty.slice(pretty.length - (max - 1))}`;
 }
 
-/** Keep both ends: useful for regex patterns where prefix and suffix both matter. */
 function shortenMiddle(value: string, max = 30): string {
 	if (value.length <= max) return value;
 	const head = Math.ceil((max - 1) / 2);
@@ -1685,7 +1650,6 @@ function shortenMiddle(value: string, max = 30): string {
 	return `${value.slice(0, head)}…${value.slice(value.length - tail)}`;
 }
 
-/** Keep the trailing path segments (folder/file) instead of the leading directories. */
 function shortenPathLeft(value: string, max = 34): string {
 	const pretty = prettyPath(value).replace(/\\/g, "/");
 	if (pretty.length <= max) return pretty;
@@ -1730,10 +1694,6 @@ function summaryMarkdown(r: Report): string {
 	}
 	return lines.join("\n");
 }
-
-// ---------------------------------------------------------------------------
-// Markdown rendering (chat transcript + .md file)
-// ---------------------------------------------------------------------------
 
 export function renderMarkdown(r: Report): string {
 	const lines: string[] = [];
@@ -1988,10 +1948,6 @@ export function toJsonReport(r: Report): string {
 		2,
 	);
 }
-
-// ---------------------------------------------------------------------------
-// HTML rendering
-// ---------------------------------------------------------------------------
 
 function rankItems(items: Array<{ name: string; count: number }>, limit = 50): HtmlRankItem[] {
 	return items.slice(0, limit).map((item) => ({
@@ -2357,10 +2313,6 @@ export function renderCard(r: Report): string {
 	return renderShareCard(buildHtmlView(r));
 }
 
-// ---------------------------------------------------------------------------
-// Command
-// ---------------------------------------------------------------------------
-
 type OutputFormat = "chat" | "md" | "html" | "card" | "json" | "serve";
 
 const FORMAT_LABELS: Array<{ label: string; value: OutputFormat }> = [
@@ -2427,9 +2379,7 @@ function writeReportFile(cwd: string, name: string, content: string): string {
 
 function openArtifact(pi: ExtensionAPI, path: string): void {
 	const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-	void pi.exec(command, [path]).catch(() => {
-		// Opening is best-effort; the path is also printed.
-	});
+	void pi.exec(command, [path]).catch(() => {});
 }
 
 function generate(year: number, knownCommands?: Set<string>): Report {
@@ -2515,7 +2465,6 @@ async function serveArtifacts(artifacts: ServedArtifacts): Promise<string> {
 			}
 		});
 		server.on("error", reject);
-		// PI_WRAPPED_PORT can pin the port; 0 picks a free one.
 		const port = Number(process.env.PI_WRAPPED_PORT ?? 0);
 		server.listen(Number.isFinite(port) ? port : 0, "127.0.0.1", () => {
 			const address = server.address() as AddressInfo;
