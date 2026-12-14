@@ -18,13 +18,13 @@ A year-in-review report for Pi — built for `pi-coding-agent`, entirely local. 
 
 ## Install
 
-Requires [Pi](https://pi.dev) and `git`.
+Requires [Pi](https://pi.dev).
 
 ```bash
-pi install git:github.com/<owner>/pi-wrapped
+pi install npm:pi-wrapped
 
 # pin a release
-pi install git:github.com/<owner>/pi-wrapped@v0.1.0
+pi install npm:pi-wrapped@0.1.0
 ```
 
 ## Usage
@@ -33,7 +33,7 @@ pi install git:github.com/<owner>/pi-wrapped@v0.1.0
 /wrapped
 ```
 
-The command asks for a format, then a year (blank = current year, any 4-digit year accepted).
+The command asks for a format, then a year (blank = current year, any 4-digit year with session data).
 
 Skip the prompts with arguments:
 

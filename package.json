@@ -1,19 +1,35 @@
 {
   "name": "pi-wrapped",
   "version": "0.1.0",
-  "description": "Pi Wrapped — a year-in-review for your Pi usage: tools, projects, models, tokens, habits and other stats derived from your local session logs.",
+  "description": "Pi Wrapped — a year-in-review report for Pi usage: sessions, prompts, tools, projects, models, tokens, spend and habits from local coding-agent session logs.",
   "keywords": [
     "pi-package",
     "pi-extension",
     "pi",
     "pi-coding-agent",
+    "pi-wrapped",
     "year-in-review",
-    "wrapped",
     "usage-stats",
-    "analytics"
+    "session-logs",
+    "analytics",
+    "coding-agent",
+    "ai-agents",
+    "developer-tools",
+    "productivity",
+    "cli",
+    "terminal"
   ],
   "type": "module",
   "license": "MIT",
+  "author": "Ryan Savara",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryansavara/pi-wrapped.git"
+  },
+  "homepage": "https://github.com/ryansavara/pi-wrapped#readme",
+  "bugs": {
+    "url": "https://github.com/ryansavara/pi-wrapped/issues"
+  },
   "scripts": {
     "preview": "node scripts/preview.mjs"
   },
@@ -27,7 +43,6 @@
   },
   "files": [
     "extensions",
-    "scripts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

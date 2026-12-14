@@ -4,9 +4,7 @@ All notable changes to Pi Wrapped are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-## [0.1.0] - 2026-12-13
+## [0.1.0] - 2026-12-14
 
 ### Added
 
@@ -19,3 +17,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Drill-down tables for complete tool, model, project, file, pattern, site, language and slow-tool lists.
 - Markdown and self-contained HTML reports with light and dark themes.
 - Project-local loader and offline preview script for development.
+
+[0.1.0]: https://github.com/ryansavara/pi-wrapped/releases/tag/v0.1.0
